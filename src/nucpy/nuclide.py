@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Union, Dict
 
 
-class Isotope:
+class Nuclide:
     """Immutable-like metadata object for an isotope.
 
     Can be constructed from an isotope string (parsed) or from explicit
@@ -13,9 +13,9 @@ class Isotope:
     Equality and hashing are based on the normalized iso string.
     """
 
-    __slots__ = ("element", "mass_number", "state", "iso", "element_name", "atomic_number")
+    __slots__ = ("element", "mass_number", "state", "iso", "element_name", "atomic_number", "_frozen", "charge")
 
-    def __init__(self, isotope: Union[str, None] = None, *, element: Union[str, None] = None, mass_number: Union[int, None] = None, state: str = ""):
+    def __init__(self, isotope: Union[str, None] = None, *, element: Union[str, None] = None, mass_number: Union[int, None] = None, state: Union[str, None] = None, charge: int = 0):
         if isotope is not None:
             parsed = self._parse_isotope(isotope)
             elem_symbol = parsed["element"]
@@ -30,17 +30,29 @@ class Isotope:
             state_str = state
             iso_str = f"{elem_symbol}-{mass_int}{state_str}"
 
-        # assign attributes (treat object as effectively immutable; don't provide setters)
-        self.element = elem_symbol
-        self.mass_number = mass_int
-        self.state = state_str
-        self.iso = iso_str
-        self.element_name = SYMBOL_TO_NAME.get(elem_symbol, "")
-        self.atomic_number = int(SYMBOL_TO_ATOMIC_NUMBER.get(elem_symbol, 0))
+        # assign attributes (use object.__setattr__ to bypass __setattr__ during init)
+        object.__setattr__(self, "element", elem_symbol)
+        object.__setattr__(self, "mass_number", mass_int)
+        object.__setattr__(self, "state", state_str)
+        object.__setattr__(self, "iso", iso_str)
+        object.__setattr__(self, "element_name", SYMBOL_TO_NAME.get(elem_symbol, ""))
+        object.__setattr__(self, "atomic_number", int(SYMBOL_TO_ATOMIC_NUMBER.get(elem_symbol, 0)))
+        object.__setattr__(self, "charge", charge)
+        # mark frozen
+        object.__setattr__(self, "_frozen", True) # The class needs to be frozen so that it can be used as an immutable index in pandas series and dataframes.
 
     @classmethod
-    def from_string(cls, s: str) -> "Isotope":
+    def from_string(cls, s: str) -> "Nuclide":
         return cls(s)
+
+    def __setattr__(self, name, value):
+        # always allow setting the internal _frozen flag
+        if name == "_frozen":
+            object.__setattr__(self, name, value)
+            return
+        if getattr(self, "_frozen", False):
+            raise AttributeError("Isotope is immutable")
+        object.__setattr__(self, name, value)
 
     @staticmethod
     def _parse_isotope(isotope: str) -> Dict[str, Union[str, int]]:
@@ -90,16 +102,28 @@ class Isotope:
             "element_name": self.element_name,
             "atomic_number": self.atomic_number,
         }
+    
+    def get_protons(self) -> int:
+        return self.atomic_number
+    
+    def get_neutrons(self) -> int:
+        return self.mass_number - self.atomic_number
+    
+    def get_charge(self) -> int:
+        return self.charge
+    
+    def get_electrons(self) -> int:
+        return self.atomic_number - self.charge
 
     def __repr__(self) -> str:
         return f"Isotope({self.iso})"
 
     def __eq__(self, other) -> bool:
-        if isinstance(other, Isotope):
+        if isinstance(other, Nuclide):
             return self.iso == other.iso
         if isinstance(other, str):
             try:
-                return self.iso == Isotope.from_string(other).iso
+                return self.iso == Nuclide.from_string(other).iso
             except Exception:
                 return False
         return NotImplemented
@@ -112,26 +136,26 @@ class Isotope:
 class NuclideActivity:
     """Pairing of isotope metadata and activity value.
 
-    Use this to represent a single value in a Vector. The Isotope held here
+    Use this to represent a single value in a Vector. The Nuclide held here
     contains the metadata (element name, atomic number, mass number, etc.)
     and activity is a Decimal.
     """
-    isotope: Isotope
+    nuclide: Nuclide
     activity: Decimal
 
     @classmethod
-    def from_values(cls, isotope: Union[str, Isotope], activity: Union[Decimal, int, float, str]):
+    def from_values(cls, nuclide: Union[str, Nuclide], activity: Union[Decimal, int, float, str]):
         act = activity if isinstance(activity, Decimal) else Decimal(activity)
-        iso_meta = isotope if isinstance(isotope, Isotope) else Isotope.from_string(isotope)
-        return cls(isotope=iso_meta, activity=act)
+        iso_meta = nuclide if isinstance(nuclide, Nuclide) else Nuclide.from_string(nuclide)
+        return cls(nuclide=iso_meta, activity=act)
 
     @property
     def iso(self) -> str:
-        return self.isotope.iso
+        return self.nuclide.iso
 
-    def to_isotope(self) -> Isotope:
-        return self.isotope
+    def to_nuclide(self) -> Nuclide:
+        return self.nuclide
 
     # keep compatibility method name
-    def to_nuclide(self) -> Isotope:
-        return self.to_isotope()
+    def to_nuclide(self) -> Nuclide:
+        return self.to_nuclide()
