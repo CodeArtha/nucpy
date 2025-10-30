@@ -1,16 +1,17 @@
-[tool.poetry]
-name = "radio-vector"
+[project]
+name = "nucpy"
 version = "0.1.0"
 description = "A package to define, manipulate and calculate radioisotope vectors"
-authors = ["DN6022 <william.arsac@tractebel.engie.com>"]
+authors = [
+    { name = "DN6022", email = "william.arsac@tractebel.engie.com"}
+]
 readme = "README.md"
-packages = [{include = "radio_vector", from = "src"}]
-package-mode = false
-
-[tool.poetry.dependencies]
-python = "^3.10"
-
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=2.2.6",
+    "pandas>=2.3.0",
+]
 
 [build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
